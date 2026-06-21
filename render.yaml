@@ -2,6 +2,7 @@ services:
   - type: web
     name: resume-master-api
     env: python
+    plan: free
     region: ohio
     rootDir: backend
     buildCommand: "./render-build.sh"
