@@ -679,6 +679,24 @@ def get_analytics_gaps(user: dict = Depends(auth_deps.get_active_user)):
         "total_tailored": len(scores)
     }
 
+@app.get("/api/admin/logs")
+def view_logs(user: dict = Depends(auth_deps.get_active_user)):
+    user_profile = auth_deps.supabase_admin.table('profiles').select('role').eq('id', user["id"]).execute()
+    if not user_profile.data or user_profile.data[0].get("role") != "admin":
+        raise HTTPException(status_code=403, detail="Forbidden")
+        
+    log_path = "backend.log"
+    if not os.path.exists(log_path):
+        return {"status": "error", "detail": "Log file not found"}
+        
+    try:
+        with open(log_path, "r", encoding="utf-8") as f:
+            lines = f.readlines()
+            # Return last 200 lines
+            return {"status": "success", "logs": "".join(lines[-200:])}
+    except Exception as e:
+        return {"status": "error", "detail": str(e)}
+
 if __name__ == "__main__":
     import uvicorn
     port = int(os.environ.get("BACKEND_PORT", 8000))
