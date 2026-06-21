@@ -50,8 +50,12 @@ document.getElementById('sendBtn').addEventListener('click', () => {
   
   chrome.runtime.sendMessage({ action: "send_to_backend", data: currentJobData }, (response) => {
     if (response && response.success) {
-      document.getElementById('statusMessage').innerText = 'Sent successfully!';
-      setTimeout(() => { window.close(); }, 1500);
+      if (response.queued) {
+        document.getElementById('statusMessage').innerText = response.message;
+      } else {
+        document.getElementById('statusMessage').innerText = 'Sent successfully!';
+      }
+      setTimeout(() => { window.close(); }, 2500);
     } else {
       document.getElementById('statusMessage').innerText = 'Error: ' + (response?.error || 'Unknown error');
     }
