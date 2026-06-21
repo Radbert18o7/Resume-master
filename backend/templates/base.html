@@ -179,6 +179,19 @@
             color: var(--primary-hover);
             text-decoration: underline;
         }
+
+        .developer-link {
+            font-weight: 600;
+            color: #facc15; /* yellow-400 */
+            text-decoration: none;
+            transition: all 0.2s;
+        }
+
+        .developer-link:hover {
+            color: #fbbf24; /* yellow-500 */
+            text-shadow: 0 0 8px rgba(250, 204, 21, 0.4);
+            text-decoration: none;
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
@@ -205,7 +218,7 @@
     </div>
 
     <footer>
-        &copy; 2026 copyright Radbert, Inc. All rights reserved. Developed by Raul - portfolio URL - <a href="https://radbert18o7.github.io/portfolio/" target="_blank">https://radbert18o7.github.io/portfolio/</a>
+        &copy; 2026 copyright Radbert, Inc. All rights reserved. Developed by ⚡ <a href="https://radbert18o7.github.io/portfolio/" target="_blank" class="developer-link">Raul</a>
     </footer>
 
     <script>
