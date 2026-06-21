@@ -1,0 +1,204 @@
+{% extends "base.html" %}
+{% block title %}Application Tracker - Resume Master{% endblock %}
+{% block extra_head %}
+<style>
+    .funnel-container {
+        display: flex;
+        justify-content: space-between;
+        margin-bottom: 30px;
+        background: var(--glass-bg);
+        padding: 20px;
+        border-radius: var(--radius);
+        border: 1px solid var(--glass-border);
+    }
+    .funnel-stage {
+        text-align: center;
+        flex: 1;
+        border-right: 1px solid var(--glass-border);
+    }
+    .funnel-stage:last-child {
+        border-right: none;
+    }
+    .funnel-count {
+        font-size: 24px;
+        font-weight: bold;
+        color: var(--primary);
+    }
+    .funnel-label {
+        font-size: 12px;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        margin-top: 5px;
+    }
+    .filters {
+        margin-bottom: 15px;
+        display: flex;
+        gap: 15px;
+    }
+    .filters input, .filters select {
+        padding: 8px 12px;
+        border-radius: 4px;
+        margin-top: 5px;
+    }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { padding: 10px; border-bottom: 1px solid var(--glass-border); text-align: left; }
+    th { background: rgba(0,0,0,0.2); color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 0.85rem; letter-spacing: 0.05em; cursor: pointer; }
+    th:hover { background: rgba(0,0,0,0.4); }
+    .status-badge {
+        display: inline-block;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        font-weight: bold;
+        text-transform: uppercase;
+    }
+    .status-applied { background: rgba(59, 130, 246, 0.1); color: #60a5fa; }
+    .status-interview_scheduled { background: rgba(245, 158, 11, 0.1); color: #fbbf24; }
+    .status-interview_completed { background: rgba(16, 185, 129, 0.1); color: #34d399; }
+    .status-offer { background: rgba(16, 185, 129, 0.2); color: #10b981; border: 1px solid #10b981; }
+    .status-rejected { background: rgba(239, 68, 68, 0.1); color: #f87171; }
+    .status-withdrawn { background: rgba(156, 163, 175, 0.1); color: #9ca3af; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h2>Application Tracker</h2>
+
+<div class="funnel-container">
+    <div class="funnel-stage">
+        <div class="funnel-count" id="count-applied">0</div>
+        <div class="funnel-label">Applied</div>
+    </div>
+    <div class="funnel-stage">
+        <div class="funnel-count" id="count-interview_scheduled">0</div>
+        <div class="funnel-label">Interviews Scheduled</div>
+    </div>
+    <div class="funnel-stage">
+        <div class="funnel-count" id="count-interview_completed">0</div>
+        <div class="funnel-label">Interviews Completed</div>
+    </div>
+    <div class="funnel-stage">
+        <div class="funnel-count" id="count-offer">0</div>
+        <div class="funnel-label">Offers</div>
+    </div>
+    <div class="funnel-stage">
+        <div class="funnel-count" id="count-rejected">0</div>
+        <div class="funnel-label">Rejected</div>
+    </div>
+</div>
+
+<table id="trackerTable">
+    <thead>
+        <tr>
+            <th onclick="sortTable(0)">Company &#x21D5;</th>
+            <th onclick="sortTable(1)">Title &#x21D5;</th>
+            <th onclick="sortTable(2)">Date Applied &#x21D5;</th>
+            <th onclick="sortTable(3)">Status &#x21D5;</th>
+        </tr>
+    </thead>
+    <tbody id="trackerBody">
+        <!-- populated by JS -->
+    </tbody>
+</table>
+
+<script>
+    let trackerJobs = [];
+
+    // Load jobs
+    fetch('/api/jobs')
+        .then(res => res.json())
+        .then(jobs => {
+            // Filter to jobs that are beyond "tailored"
+            const trackingStatuses = ['applied', 'interview_scheduled', 'interview_completed', 'offer', 'rejected', 'withdrawn'];
+            trackerJobs = jobs.filter(j => trackingStatuses.includes(j.status));
+            
+            updateFunnel();
+            renderTable();
+        });
+
+    function updateFunnel() {
+        const counts = {
+            'applied': 0,
+            'interview_scheduled': 0,
+            'interview_completed': 0,
+            'offer': 0,
+            'rejected': 0
+        };
+        
+        trackerJobs.forEach(j => {
+            if (counts[j.status] !== undefined) {
+                counts[j.status]++;
+            }
+        });
+        
+        for (const [status, count] of Object.entries(counts)) {
+            document.getElementById(`count-${status}`).innerText = count;
+        }
+    }
+
+    function renderTable() {
+        const tbody = document.getElementById('trackerBody');
+        tbody.innerHTML = '';
+        
+        trackerJobs.forEach(job => {
+            const tr = document.createElement('tr');
+            
+            const badgeClass = `status-badge status-${job.status}`;
+            
+            const statuses = ['applied', 'interview_scheduled', 'interview_completed', 'offer', 'rejected', 'withdrawn'];
+            const statusOptions = statuses.map(s => `<option value="${s}" ${job.status === s ? 'selected' : ''}>${s.replace('_', ' ').toUpperCase()}</option>`).join('');
+
+            tr.innerHTML = `
+                <td>${job.company}</td>
+                <td>${job.title}</td>
+                <td>${job.posted_date || job.captured_at.substring(0, 10)}</td>
+                <td>
+                    <select class="status-select" data-id="${job.job_id}" style="width: 100%; margin: 0; padding: 4px; border-radius: 4px;">
+                        ${statusOptions}
+                    </select>
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        document.querySelectorAll('.status-select').forEach(sel => {
+            sel.addEventListener('change', async (e) => {
+                const jid = e.target.getAttribute('data-id');
+                const newStatus = e.target.value;
+                try {
+                    await fetch(`/api/jobs/${jid}/status`, {
+                        method: 'PATCH',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({status: newStatus})
+                    });
+                    
+                    // Update local state and funnel
+                    const job = trackerJobs.find(j => j.job_id === jid);
+                    if (job) job.status = newStatus;
+                    updateFunnel();
+                } catch(err) {
+                    console.error("Failed to update status", err);
+                }
+            });
+        });
+    }
+
+    let sortAsc = true;
+    function sortTable(colIdx) {
+        trackerJobs.sort((a, b) => {
+            let valA, valB;
+            switch(colIdx) {
+                case 0: valA = a.company; valB = b.company; break;
+                case 1: valA = a.title; valB = b.title; break;
+                case 2: valA = a.captured_at; valB = b.captured_at; break;
+                case 3: valA = a.status; valB = b.status; break;
+            }
+            if (valA < valB) return sortAsc ? -1 : 1;
+            if (valA > valB) return sortAsc ? 1 : -1;
+            return 0;
+        });
+        sortAsc = !sortAsc;
+        renderTable();
+    }
+</script>
+{% endblock %}

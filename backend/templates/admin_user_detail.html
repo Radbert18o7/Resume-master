@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+
+{% block title %}User Details | Admin Dashboard{% endblock %}
+
+{% block extra_head %}
+<style>
+    .admin-header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        margin-bottom: 2rem;
+        padding-bottom: 1rem;
+        border-bottom: 1px solid var(--glass-border);
+    }
+    
+    .grid-container {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 2rem;
+    }
+    
+    .card {
+        background: rgba(15, 23, 42, 0.4);
+        border: 1px solid var(--glass-border);
+        border-radius: 12px;
+        padding: 1.5rem;
+    }
+    
+    .form-group {
+        margin-bottom: 1rem;
+    }
+    .form-group label {
+        display: block;
+        margin-bottom: 0.5rem;
+        font-weight: 500;
+        color: var(--text-muted);
+        font-size: 0.9rem;
+    }
+    
+    .stat-box {
+        background: rgba(30, 41, 59, 0.5);
+        border-radius: 8px;
+        padding: 1.25rem;
+        text-align: center;
+        border: 1px solid var(--glass-border);
+    }
+    .stat-value {
+        font-size: 2rem;
+        font-weight: 700;
+        color: var(--primary);
+        margin-bottom: 0.25rem;
+    }
+    .stat-label {
+        font-size: 0.8rem;
+        color: var(--text-muted);
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="admin-header">
+    <div>
+        <h2>User Management</h2>
+        <p style="color: var(--text-muted);" id="userEmailLabel">Loading user details...</p>
+    </div>
+    <a href="/admin" class="btn" style="background: rgba(30, 41, 59, 0.8);">← Back to Dashboard</a>
+</div>
+
+<div id="errorMsg" class="alert alert-error" style="display: none;"></div>
+<div id="successMsg" class="alert alert-success" style="display: none;"></div>
+
+<div class="grid-container" id="contentGrid" style="display: none;">
+    <!-- Left Column: Settings -->
+    <div class="card">
+        <h3 style="margin-top: 0; margin-bottom: 1.5rem;">Account Settings</h3>
+        
+        <form id="updateUserForm" onsubmit="updateUser(event)">
+            <div class="form-group">
+                <label>Account Role</label>
+                <select id="userRole">
+                    <option value="user">User</option>
+                    <option value="admin">Admin</option>
+                </select>
+            </div>
+            
+            <div style="display: flex; gap: 1rem;">
+                <div class="form-group" style="flex: 1;">
+                    <label>Daily Limit</label>
+                    <input type="number" id="dailyLimit" min="0">
+                </div>
+                <div class="form-group" style="flex: 1;">
+                    <label>Monthly Limit</label>
+                    <input type="number" id="monthlyLimit" min="0">
+                </div>
+            </div>
+            
+            <div class="form-group">
+                <label>Subscription Expiry Date</label>
+                <input type="date" id="subscriptionExpiry">
+                <small style="color: var(--text-muted); font-size: 0.8rem;">Leave blank for lifetime access.</small>
+            </div>
+            
+            <div class="form-group" style="margin-top: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                <input type="checkbox" id="interviewPrepEnabled" style="width: auto; margin: 0; transform: scale(1.2);">
+                <label for="interviewPrepEnabled" style="margin: 0; color: #10b981; cursor: pointer;">Enable Interview Prep Feature</label>
+            </div>
+            
+            <div class="form-group" style="margin-top: 1rem;">
+                <label>Daily Interview Limit</label>
+                <input type="number" id="dailyInterviewLimit" min="0" value="3">
+            </div>
+
+            <div class="form-group" style="margin-top: 1.5rem; display: flex; align-items: center; gap: 0.5rem;">
+                <input type="checkbox" id="manuallyDisabled" style="width: auto; margin: 0; transform: scale(1.2);">
+                <label for="manuallyDisabled" style="margin: 0; color: #f87171; cursor: pointer;">Disable Account Login</label>
+            </div>
+            
+            <button type="submit" class="btn btn-success" id="saveBtn" style="margin-top: 1.5rem; width: 100%;">
+                Save Changes
+            </button>
+        </form>
+
+        <hr style="margin: 2rem 0; border-color: var(--glass-border);">
+
+        <h3 style="margin-top: 0; margin-bottom: 1rem; color: #f87171;">Force Password Reset</h3>
+        <p style="color: var(--text-muted); font-size: 0.85rem; margin-bottom: 1rem;">Forcefully change this user's password if they are locked out.</p>
+        <form id="forceResetForm" onsubmit="forceResetPassword(event)">
+            <div class="form-group">
+                <input type="text" id="forceNewPassword" required minlength="6" placeholder="New Password" style="width: 100%;">
+            </div>
+            <button type="submit" class="btn" id="forceResetBtn" style="width: 100%; border: 1px solid #f87171; color: #f87171; background: rgba(239, 68, 68, 0.1);">
+                Reset Password
+            </button>
+        </form>
+    </div>
+    
+    <!-- Right Column: Usage Stats -->
+    <div class="card">
+        <h3 style="margin-top: 0; margin-bottom: 1.5rem;">Usage Statistics</h3>
+        
+        <div style="display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-bottom: 1.5rem;">
+            <div class="stat-box">
+                <div class="stat-value" id="statJobs">0</div>
+                <div class="stat-label">Jobs Captured</div>
+            </div>
+            <div class="stat-box">
+                <div class="stat-value" id="statRuns">0</div>
+                <div class="stat-label">Tailoring Runs</div>
+            </div>
+        </div>
+        
+        <div style="border-top: 1px solid var(--glass-border); padding-top: 1.5rem; margin-top: 1.5rem;">
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin: 0 0 0.5rem 0;"><strong>User ID:</strong> <span id="userIdLabel"></span></p>
+            <p style="color: var(--text-muted); font-size: 0.9rem; margin: 0 0 0.5rem 0;"><strong>Created At:</strong> <span id="createdAtLabel"></span></p>
+        </div>
+    </div>
+</div>
+
+<script>
+    const targetUserId = "{{ target_user_id }}";
+
+    async function loadUser() {
+        try {
+            const res = await fetch(`/api/admin/users/${targetUserId}`);
+            const data = await res.json();
+            
+            if (!res.ok) throw new Error(data.detail || "Failed to fetch user");
+            
+            const u = data.user;
+            document.getElementById('userEmailLabel').textContent = u.email;
+            document.getElementById('userIdLabel').textContent = u.id;
+            document.getElementById('createdAtLabel').textContent = new Date(u.created_at).toLocaleString();
+            
+            document.getElementById('userRole').value = u.role;
+            document.getElementById('dailyLimit').value = u.daily_tailor_limit;
+            document.getElementById('monthlyLimit').value = u.monthly_tailor_limit;
+            
+            if (u.subscription_expires_at) {
+                // convert TIMESTAMPTZ to YYYY-MM-DD
+                const d = new Date(u.subscription_expires_at);
+                document.getElementById('subscriptionExpiry').value = d.toISOString().split('T')[0];
+            } else {
+                document.getElementById('subscriptionExpiry').value = '';
+            }
+            
+            document.getElementById('interviewPrepEnabled').checked = u.interview_prep_enabled !== false;
+            document.getElementById('dailyInterviewLimit').value = u.daily_interview_limit !== undefined ? u.daily_interview_limit : 3;
+            document.getElementById('manuallyDisabled').checked = u.manually_disabled;
+            
+            document.getElementById('statJobs').textContent = u.jobs_count || 0;
+            document.getElementById('statRuns').textContent = u.runs_count || 0;
+            
+            document.getElementById('contentGrid').style.display = 'grid';
+            
+        } catch (e) {
+            document.getElementById('errorMsg').textContent = e.message;
+            document.getElementById('errorMsg').style.display = 'block';
+        }
+    }
+    
+    async function updateUser(e) {
+        e.preventDefault();
+        const btn = document.getElementById('saveBtn');
+        const err = document.getElementById('errorMsg');
+        const succ = document.getElementById('successMsg');
+        
+        btn.disabled = true;
+        btn.innerHTML = '<div class="loading-spinner"></div> Saving...';
+        err.style.display = 'none';
+        succ.style.display = 'none';
+        
+        let subExp = document.getElementById('subscriptionExpiry').value;
+        if (subExp) {
+            // Convert to ISO timestamp for db
+            subExp = new Date(subExp).toISOString();
+        } else {
+            subExp = null;
+        }
+        
+        const payload = {
+            role: document.getElementById('userRole').value,
+            daily_tailor_limit: parseInt(document.getElementById('dailyLimit').value),
+            monthly_tailor_limit: parseInt(document.getElementById('monthlyLimit').value),
+            subscription_expires_at: subExp,
+            interview_prep_enabled: document.getElementById('interviewPrepEnabled').checked,
+            daily_interview_limit: parseInt(document.getElementById('dailyInterviewLimit').value),
+            manually_disabled: document.getElementById('manuallyDisabled').checked
+        };
+        
+        try {
+            const res = await fetch(`/api/admin/users/${targetUserId}`, {
+                method: 'PATCH',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify(payload)
+            });
+            
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Failed to update user");
+            
+            succ.textContent = "User settings updated successfully!";
+            succ.style.display = 'block';
+            
+            setTimeout(() => { succ.style.display = 'none'; }, 3000);
+            
+        } catch (error) {
+            err.textContent = error.message;
+            err.style.display = 'block';
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = 'Save Changes';
+        }
+    }
+
+    async function forceResetPassword(e) {
+        e.preventDefault();
+        const btn = document.getElementById('forceResetBtn');
+        const err = document.getElementById('errorMsg');
+        const succ = document.getElementById('successMsg');
+        
+        if (!confirm("Are you sure you want to force reset this user's password?")) return;
+        
+        btn.disabled = true;
+        btn.innerHTML = '<div class="loading-spinner"></div> Resetting...';
+        err.style.display = 'none';
+        succ.style.display = 'none';
+        
+        const pwd = document.getElementById('forceNewPassword').value;
+        
+        try {
+            const res = await fetch(`/api/admin/users/${targetUserId}/password`, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({new_password: pwd})
+            });
+            
+            const data = await res.json();
+            if (!res.ok) throw new Error(data.detail || "Failed to force reset password");
+            
+            document.getElementById('forceNewPassword').value = '';
+            succ.textContent = "Password force-reset successfully!";
+            succ.style.display = 'block';
+            setTimeout(() => { succ.style.display = 'none'; }, 3000);
+            
+        } catch (error) {
+            err.textContent = error.message;
+            err.style.display = 'block';
+        } finally {
+            btn.disabled = false;
+            btn.innerHTML = 'Reset Password';
+        }
+    }
+
+    loadUser();
+</script>
+{% endblock %}

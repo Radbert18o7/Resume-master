@@ -1,0 +1,217 @@
+{% extends "base.html" %}
+{% block title %}Tailoring Results - Resume Master{% endblock %}
+{% block extra_head %}
+<style>
+    .result-card {
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius);
+        padding: 20px;
+        margin-bottom: 20px;
+    }
+    .score-high { color: var(--success); font-weight: bold; }
+    .score-med { color: #f59e0b; font-weight: bold; }
+    .score-low { color: var(--danger); font-weight: bold; }
+    .gap-flag {
+        display: inline-block;
+        background: rgba(239, 68, 68, 0.1);
+        color: #f87171;
+        padding: 4px 8px;
+        border-radius: 4px;
+        font-size: 12px;
+        margin-right: 5px;
+        margin-bottom: 5px;
+    }
+    .btn-group { display: flex; gap: 10px; margin-top: 15px; }
+    
+    .diff-container {
+        margin-top: 20px;
+        padding: 15px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius);
+        max-height: 400px;
+        overflow-y: auto;
+    }
+    .diff-toggle { cursor: pointer; color: var(--primary); text-decoration: underline; font-size: 14px; }
+    
+    .interview-prep-container {
+        margin-top: 20px;
+        padding: 15px;
+        background: var(--glass-bg);
+        border: 1px solid var(--glass-border);
+        border-radius: var(--radius);
+        display: none;
+    }
+    .prep-content { white-space: pre-wrap; font-size: 14px; margin-top: 10px; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div style="display: flex; justify-content: space-between; align-items: center;">
+    <h2>Tailoring Results</h2>
+    <a href="/jobs" class="btn" style="background: #666;">Back to Jobs</a>
+</div>
+
+<div id="resultsContainer">
+    <!-- populated by JS -->
+</div>
+
+<script>
+    const results = JSON.parse(sessionStorage.getItem('tailorResults') || '[]');
+    const container = document.getElementById('resultsContainer');
+
+    async function loadResults() {
+        if (results.length === 0) {
+            container.innerHTML = '<p>No recent results found. Please go to the Jobs page and select a job to tailor.</p>';
+            return;
+        }
+
+        // Fetch user profile to check interview prep enabled status
+        let interviewPrepEnabled = true;
+        try {
+            const res = await fetch('/api/profile/me');
+            if (res.ok) {
+                const data = await res.json();
+                interviewPrepEnabled = data.profile.interview_prep_enabled !== false;
+            }
+        } catch (e) {
+            console.error("Failed to load profile for limits", e);
+        }
+
+        results.forEach(res => {
+            const score = res.match_score_percent;
+            let scoreClass = 'score-low';
+            if (score >= 80) scoreClass = 'score-high';
+            else if (score >= 60) scoreClass = 'score-med';
+
+            const gaps = res.keyword_gap_flags || [];
+            const gapsHtml = gaps.length > 0 
+                ? gaps.map(g => `<span class="gap-flag">${g}</span>`).join('') 
+                : '<span style="color: green; font-size: 12px;">No major gaps identified!</span>';
+
+            const diffHtml = res.diff_html || '<em>Diff not available</em>';
+            
+            const pdfPath = res.pdf_path;
+            const docxPath = res.docx_path;
+            const coverDocxPath = res.cl_docx_path;
+            const coverPdfPath = res.cl_pdf_path;
+
+            const prepBtnHtml = interviewPrepEnabled ? `<button class="btn prep-btn" style="background: #d81b60;" data-id="${res.job_id}">Generate Interview Prep</button>` : '';
+
+            const card = document.createElement('div');
+            card.className = 'result-card';
+            card.innerHTML = `
+                <div style="display: flex; justify-content: space-between;">
+                    <h3>${res.title} @ ${res.company}</h3>
+                    <div style="text-align: right;">
+                        <div class="score-${scoreClass}" style="font-size: 24px;">${score}% Match</div>
+                    </div>
+                </div>
+                
+                <div style="margin-top: 10px;">
+                    <strong>Missing Keywords / Gaps:</strong><br>
+                    <div style="margin-top: 5px;">${gapsHtml}</div>
+                </div>
+                
+                <div class="btn-group">
+                    ${pdfPath ? `<a href="/api/download/${pdfPath}" class="btn" target="_blank" download>Download PDF</a>` : ''}
+                    ${docxPath ? `<a href="/api/download/${docxPath}" class="btn" style="background: #2e7d32;" target="_blank" download>Download DOCX</a>` : ''}
+                    ${coverPdfPath ? `<a href="/api/download/${coverPdfPath}" class="btn" style="background: #00838f;" target="_blank" download>Download Cover Letter (PDF)</a>` : (coverDocxPath ? `<a href="/api/download/${coverDocxPath}" class="btn" style="background: #00838f;" target="_blank" download>Download Cover Letter (DOCX)</a>` : '')}
+                    ${prepBtnHtml}
+                    ${res.url ? `<a href="${res.url}" target="_blank" class="btn" style="background: #1565c0; font-weight: bold;">🚀 Apply Now</a>` : ''}
+                </div>
+                
+                <div style="margin-top: 15px;">
+                    <span class="diff-toggle" onclick="toggleDiff('${res.job_id}')">Toggle Resume Changes (Diff View)</span>
+                    <div id="diff-${res.job_id}" class="diff-container" style="display: none;">
+                        ${diffHtml}
+                    </div>
+                </div>
+                
+                <div id="prep-${res.job_id}" class="interview-prep-container">
+                    <h4>STAR-Method Interview Prep</h4>
+                    <div id="prep-text-${res.job_id}" class="prep-content">Generating...</div>
+                    <a id="prep-dl-${res.job_id}" href="#" class="btn" style="margin-top: 10px; display: none; background: #6a1b9a;" download>Download Prep DOCX</a>
+                </div>
+            `;
+            container.appendChild(card);
+        });
+        
+        // Attach event listeners for interview prep
+        document.querySelectorAll('.prep-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                const jid = e.target.getAttribute('data-id');
+                const prepContainer = document.getElementById(`prep-${jid}`);
+                const prepText = document.getElementById(`prep-text-${jid}`);
+                const prepDl = document.getElementById(`prep-dl-${jid}`);
+                
+                prepContainer.style.display = 'block';
+                e.target.disabled = true;
+                e.target.innerText = 'Generating...';
+                
+                try {
+                    const response = await fetch(`/api/interview-prep/${jid}`, { method: 'POST' });
+                    
+                    if (response.ok) {
+                        const resJson = await response.json();
+                        if (resJson.status === 'accepted' && resJson.task_id) {
+                            // Start polling
+                            const pollInterval = setInterval(async () => {
+                                try {
+                                    const statRes = await fetch(`/api/tailor/status/${resJson.task_id}`);
+                                    if (statRes.ok) {
+                                        const statData = await statRes.json();
+                                        const task = statData.task_data;
+                                        if (task.status === 'completed') {
+                                            clearInterval(pollInterval);
+                                            prepText.innerText = task.results.text;
+                                            prepDl.href = `/api/download/${task.results.docx_path}`;
+                                            prepDl.style.display = 'inline-block';
+                                            e.target.innerText = 'Prep Generated';
+                                        } else if (task.status === 'failed') {
+                                            clearInterval(pollInterval);
+                                            prepText.innerText = task.error || 'Error generating prep.';
+                                            e.target.disabled = false;
+                                            e.target.innerText = 'Retry Interview Prep';
+                                            alert(task.error || 'Error generating interview prep.');
+                                        }
+                                    }
+                                } catch (err) {
+                                    console.error("Polling error", err);
+                                }
+                            }, 3000);
+                        } else if (resJson.data) {
+                            // Synchronous fallback
+                            prepText.innerText = resJson.data.text;
+                            prepDl.href = `/api/download/${resJson.data.docx_path}`;
+                            prepDl.style.display = 'inline-block';
+                            e.target.innerText = 'Prep Generated';
+                        }
+                    } else {
+                        const errData = await response.json().catch(() => ({}));
+                        prepText.innerText = errData.detail || 'Error generating prep.';
+                        e.target.disabled = false;
+                        e.target.innerText = 'Retry Interview Prep';
+                        alert(errData.detail || 'Error generating interview prep.');
+                    }
+                } catch(err) {
+                    prepText.innerText = 'Network error occurred.';
+                    e.target.disabled = false;
+                    e.target.innerText = 'Retry Interview Prep';
+                }
+            });
+        });
+    }
+
+    function toggleDiff(jobId) {
+        const el = document.getElementById(`diff-${jobId}`);
+        if (el.style.display === 'none') {
+            el.style.display = 'block';
+        } else {
+            el.style.display = 'none';
+        }
+    }
+
+    loadResults();</script>
+{% endblock %}

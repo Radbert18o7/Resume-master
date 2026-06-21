@@ -1,0 +1,584 @@
+{% extends "base.html" %}
+{% block title %}Jobs - Resume Master{% endblock %}
+{% block extra_head %}
+<style>
+    .layout { display: flex; gap: 20px; }
+    .list-panel { flex: 1; }
+    .preview-panel { width: 350px; background: var(--glass-bg); border: 1px solid var(--glass-border); padding: 15px; border-radius: var(--radius); overflow-y: auto; max-height: 600px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 10px; }
+    th, td { padding: 10px; border-bottom: 1px solid var(--glass-border); text-align: left; }
+    th { background: rgba(0,0,0,0.2); color: var(--text-muted); font-weight: 600; text-transform: uppercase; font-size: 0.85rem; letter-spacing: 0.05em; }
+    tr:hover { background: rgba(59, 130, 246, 0.1); cursor: pointer; }
+    .search-box { width: 100%; margin-bottom: 10px; }
+    .tailor-btn-container { margin-top: 20px; }
+    .hidden { display: none !important; }
+    
+    /* Capture Panel Styles */
+    .capture-panel { background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius); margin-bottom: 20px; padding: 15px; }
+    .capture-header { display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-weight: 600; }
+    .capture-body { margin-top: 15px; }
+    .capture-input-group { display: flex; gap: 10px; margin-bottom: 10px; }
+    .capture-input-group input { flex: 1; }
+    .queue-list { display: flex; flex-direction: column; gap: 8px; margin-top: 15px; }
+    .queue-item { display: flex; justify-content: space-between; align-items: center; background: rgba(0,0,0,0.2); padding: 8px 12px; border-radius: 6px; font-size: 0.9rem; }
+    .queue-item-url { color: var(--text-muted); max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .queue-item-status { flex: 1; text-align: center; font-weight: 500; }
+    .queue-item-actions { display: flex; gap: 8px; }
+    .progress-summary { margin-top: 15px; font-size: 0.85rem; color: var(--text-muted); font-weight: 600; }
+    .progress-bar-bg { width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 5px; overflow: hidden; }
+    .progress-bar-fill { height: 100%; background: var(--primary); width: 0%; transition: width 0.3s; }
+</style>
+{% endblock %}
+
+{% block content %}
+<h2>Captured Jobs</h2>
+
+<div class="capture-panel">
+    <div class="capture-header" id="captureToggle">
+        <span><i class="fas fa-link" style="margin-right: 8px;"></i> Capture from URL</span>
+        <i class="fas fa-chevron-down" id="captureIcon"></i>
+    </div>
+    <div class="capture-body hidden" id="captureBody">
+        <div style="text-align: center; padding: 20px 10px; color: var(--text-muted); background: rgba(0,0,0,0.2); border-radius: 8px;">
+            <i class="fas fa-tools fa-2x" style="margin-bottom: 12px; color: var(--primary);"></i>
+            <h3 style="color: var(--text); font-size: 1.1rem; margin-bottom: 8px;">URL Capture is Under Development</h3>
+            <p style="font-size: 0.9rem; line-height: 1.4; max-width: 500px; margin: 0 auto;">We're currently tuning this feature. For now, please use the <strong>Resume Master Chrome Extension</strong> to capture jobs directly from any job board.</p>
+        </div>
+        
+        <div style="display: none;">
+            <div class="capture-input-group">
+                <input type="url" id="singleUrlInput" placeholder="Paste a job posting URL...">
+                <button class="btn" id="singleUrlBtn">Add</button>
+            </div>
+            <div style="font-size: 0.85rem; text-align: right; margin-bottom: 10px;">
+                <a href="#" id="toggleMulti" style="color: var(--primary); text-decoration: none;">or paste multiple at once</a>
+            </div>
+            <div id="multiUrlContainer" class="hidden" style="margin-bottom: 15px;">
+                <textarea id="multiUrlInput" rows="4" placeholder="Paste multiple URLs (one per line)"></textarea>
+                <button class="btn" id="multiUrlBtn" style="margin-top: 10px;">Capture All</button>
+            </div>
+            
+            <div id="queueContainer" class="hidden">
+                <div class="progress-summary">
+                    <span id="queueSummaryText">0 of 0 captured</span>
+                    <div class="progress-bar-bg"><div class="progress-bar-fill" id="queueProgressBar"></div></div>
+                </div>
+                <div class="queue-list" id="queueList"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="layout">
+    <div class="list-panel">
+        <input type="text" id="searchInput" class="search-box" placeholder="Search title or company...">
+        <table id="jobsTable">
+            <thead>
+                <tr>
+                    <th><input type="checkbox" id="selectAll"></th>
+                    <th>Title</th>
+                    <th>Company</th>
+                    <th>Location</th>
+                    <th>Date</th>
+                    <th>Status</th>
+                    <th>Link</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="jobsBody">
+                <!-- populated by JS -->
+            </tbody>
+        </table>
+        <div class="actions" style="margin-bottom: 20px; display: flex; gap: 10px; align-items: center;">
+    <button id="tailorBtn" class="btn" disabled>Tailor Selected (0)</button>
+    <button id="deleteBtn" class="btn btn-danger" disabled>Delete Selected</button>
+    
+    <div style="margin-left: auto; display: flex; align-items: center; gap: 10px;">
+        <label for="jobProfileSelect" style="font-weight: 600; font-size: 0.95rem; color: var(--text-muted);">Tailor using Profile:</label>
+        <select id="jobProfileSelect" style="width: 200px; padding: 8px 12px; margin: 0;"></select>
+    </div>
+</div>
+
+<div style="display: flex; gap: 20px;">
+    <!-- Left column: Table -->
+    <div style="flex: 2;"><span id="profileWarning" style="color: red; margin-left: 10px; display: none;">Master Profile is missing. Please create it first.</span>
+        </div>
+    </div>
+    <div class="preview-panel hidden" id="previewPanel">
+        <h3 id="previewTitle"></h3>
+        <p><strong>Company:</strong> <span id="previewCompany"></span></p>
+        <p><strong>Location:</strong> <span id="previewLocation"></span></p>
+        <hr>
+        <div id="previewDesc" style="white-space: pre-wrap; font-size: 14px;"></div>
+    </div>
+</div>
+
+<script>
+    let allJobs = [];
+    let hasProfile = false;
+
+    // Check profile
+    fetch('/api/profile/data')
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success' && data.profiles && Object.keys(data.profiles).length > 0) {
+                hasProfile = true;
+                const sel = document.getElementById('jobProfileSelect');
+                sel.innerHTML = '';
+                Object.keys(data.profiles).forEach(p => {
+                    const opt = document.createElement('option');
+                    opt.value = p;
+                    opt.innerText = p;
+                    sel.appendChild(opt);
+                });
+            } else {
+                document.getElementById('profileWarning').style.display = 'inline';
+            }
+            updateTailorButton();
+        });
+
+    // Load jobs
+    function loadJobs() {
+        fetch('/api/jobs')
+            .then(res => {
+                if (res.status === 401) {
+                    window.location.href = '/login';
+                    throw new Error('Not authenticated');
+                }
+                return res.json();
+            })
+            .then(jobs => {
+                if (Array.isArray(jobs)) {
+                    allJobs = jobs;
+                    renderTable(jobs);
+                } else {
+                    console.error("Failed to load jobs:", jobs);
+                }
+            })
+            .catch(err => console.error("Error loading jobs:", err));
+    }
+    loadJobs();
+
+    function renderTable(jobs) {
+        const tbody = document.getElementById('jobsBody');
+        tbody.innerHTML = '';
+        jobs.forEach(job => {
+            const tr = document.createElement('tr');
+            tr.onclick = (e) => {
+                if (e.target.tagName !== 'INPUT' && e.target.tagName !== 'SELECT') {
+                    showPreview(job);
+                }
+            };
+            
+            const statuses = ['new', 'captured', 'tailored', 'applied', 'interview_scheduled', 'interview_completed', 'offer', 'rejected', 'withdrawn'];
+            const statusOptions = statuses.map(s => `<option value="${s}" ${job.status === s ? 'selected' : ''}>${s}</option>`).join('');
+
+            tr.innerHTML = `
+                <td><input type="checkbox" class="job-cb" value="${job.job_id}"></td>
+                <td>${job.title}</td>
+                <td>${job.company}</td>
+                <td>${job.location || ''}</td>
+                <td>${job.posted_date || job.captured_at.substring(0, 10)}</td>
+                <td>
+                    <select class="status-select" data-id="${job.job_id}" style="width: 100%; margin: 0; padding: 4px;">
+                        ${statusOptions}
+                    </select>
+                </td>
+                <td style="text-align:center;">
+                    ${job.url ? `<a href="${job.url}" target="_blank" title="Open job posting" style="text-decoration:none; font-size:18px;">🔗</a>` : ''}
+                </td>
+                <td style="text-align:center;">
+                    ${['tailored', 'applied', 'interview_scheduled', 'interview_completed', 'offer'].includes(job.status) ? `<button class="btn view-results-btn" data-id="${job.job_id}" style="padding: 4px 8px; font-size: 12px; background: #00838f; border: none; color: white; border-radius: 4px; cursor: pointer;">View Results</button>` : ''}
+                </td>
+            `;
+            tbody.appendChild(tr);
+        });
+
+        document.querySelectorAll('.job-cb').forEach(cb => {
+            cb.addEventListener('change', updateTailorButton);
+        });
+
+        document.querySelectorAll('.status-select').forEach(sel => {
+            sel.addEventListener('change', async (e) => {
+                const jid = e.target.getAttribute('data-id');
+                const newStatus = e.target.value;
+                try {
+                    await fetch(`/api/jobs/${jid}/status`, {
+                        method: 'PATCH',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({status: newStatus})
+                    });
+                } catch(err) {
+                    console.error("Failed to update status", err);
+                }
+            });
+        });
+
+        document.querySelectorAll('.view-results-btn').forEach(btn => {
+            btn.addEventListener('click', async (e) => {
+                e.stopPropagation();
+                const jid = e.target.getAttribute('data-id');
+                const btnOriginalText = e.target.innerText;
+                e.target.innerText = 'Loading...';
+                try {
+                    const res = await fetch(`/api/jobs/${jid}/results`);
+                    if (res.ok) {
+                        const data = await res.json();
+                        sessionStorage.setItem('tailorResults', JSON.stringify([data]));
+                        window.location.href = '/tailor/results';
+                    } else {
+                        alert('Results not found for this job.');
+                        e.target.innerText = btnOriginalText;
+                    }
+                } catch (err) {
+                    console.error(err);
+                    alert('Error fetching results.');
+                    e.target.innerText = btnOriginalText;
+                }
+            });
+        });
+    }
+
+    document.getElementById('searchInput').addEventListener('input', (e) => {
+        const term = e.target.value.toLowerCase();
+        const filtered = allJobs.filter(j => 
+            j.title.toLowerCase().includes(term) || 
+            j.company.toLowerCase().includes(term)
+        );
+        renderTable(filtered);
+    });
+
+    document.getElementById('selectAll').addEventListener('change', (e) => {
+        const checked = e.target.checked;
+        document.querySelectorAll('.job-cb').forEach(cb => {
+            cb.checked = checked;
+        });
+        updateTailorButton();
+    });
+
+    function updateTailorButton() {
+        const count = document.querySelectorAll('.job-cb:checked').length;
+        const btn = document.getElementById('tailorBtn');
+        const delBtn = document.getElementById('deleteBtn');
+        btn.innerText = `Tailor Selected (${count})`;
+        btn.disabled = count === 0 || !hasProfile;
+        delBtn.disabled = count === 0;
+    }
+
+    function showPreview(job) {
+        document.getElementById('previewTitle').innerText = job.title;
+        document.getElementById('previewCompany').innerText = job.company;
+        document.getElementById('previewLocation').innerText = job.location || '';
+        document.getElementById('previewDesc').innerText = job.description_clean || job.description_raw;
+        document.getElementById('previewPanel').classList.remove('hidden');
+        
+        // Auto-select profile based on title match
+        const sel = document.getElementById('jobProfileSelect');
+        if (sel.options.length > 0) {
+            let bestMatch = '';
+            for (let i=0; i<sel.options.length; i++) {
+                const optName = sel.options[i].value.toLowerCase();
+                const titleParts = job.title.toLowerCase().split(' ');
+                for (const part of titleParts) {
+                    if (optName.includes(part) && part.length > 2) {
+                        bestMatch = sel.options[i].value;
+                        break;
+                    }
+                }
+                if (bestMatch) break;
+            }
+            if (bestMatch) {
+                sel.value = bestMatch;
+            }
+        }
+    }
+
+    document.getElementById('tailorBtn').addEventListener('click', async () => {
+        const selectedIds = Array.from(document.querySelectorAll('.job-cb:checked')).map(cb => cb.value);
+        if (selectedIds.length === 0) return;
+
+        const btn = document.getElementById('tailorBtn');
+        btn.disabled = true;
+        btn.innerText = 'Initializing...';
+
+        try {
+            const profileName = document.getElementById('jobProfileSelect').value || 'default';
+            const response = await fetch('/api/tailor', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ job_ids: selectedIds, profile_name: profileName })
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                if (data.status === 'accepted' && data.task_id) {
+                    btn.innerText = 'Processing... Please wait';
+                    // Start polling
+                    const pollInterval = setInterval(async () => {
+                        try {
+                            const statRes = await fetch(`/api/tailor/status/${data.task_id}`);
+                            if (statRes.ok) {
+                                const statData = await statRes.json();
+                                const task = statData.task_data;
+                                if (task.status === 'completed') {
+                                    clearInterval(pollInterval);
+                                    sessionStorage.setItem('tailorResults', JSON.stringify(task.results));
+                                    window.location.href = '/tailor/results';
+                                } else if (task.status === 'failed') {
+                                    clearInterval(pollInterval);
+                                    alert('Tailoring failed: ' + task.error);
+                                    btn.disabled = false;
+                                    updateTailorButton();
+                                }
+                            }
+                        } catch (err) {
+                            console.error("Polling error", err);
+                        }
+                    }, 3000);
+                } else if (data.results) {
+                    // Fallback for synchronous if needed
+                    sessionStorage.setItem('tailorResults', JSON.stringify(data.results));
+                    window.location.href = '/tailor/results';
+                }
+            } else {
+                const errData = await response.json().catch(() => ({}));
+                alert(errData.detail || 'An error occurred while tailoring jobs. Please try again or contact your admin.');
+                btn.disabled = false;
+                updateTailorButton();
+            }
+        } catch (e) {
+            alert('Error: ' + e.message);
+            updateTailorButton();
+        }
+    });
+
+    document.getElementById('deleteBtn').addEventListener('click', async () => {
+        const selectedIds = Array.from(document.querySelectorAll('.job-cb:checked')).map(cb => cb.value);
+        if (selectedIds.length === 0) return;
+
+        if (!confirm(`Are you sure you want to delete ${selectedIds.length} job(s)?`)) return;
+
+        const delBtn = document.getElementById('deleteBtn');
+        delBtn.disabled = true;
+        delBtn.innerText = 'Deleting...';
+
+        try {
+            for (const jid of selectedIds) {
+                await fetch(`/api/jobs/${jid}`, { method: 'DELETE' });
+            }
+            // Reload the table
+            window.location.reload();
+        } catch (e) {
+            alert('Error deleting jobs: ' + e.message);
+            delBtn.disabled = false;
+            delBtn.innerText = 'Delete Selected';
+        }
+    });
+
+    // --- URL Capture Logic ---
+    const captureToggle = document.getElementById('captureToggle');
+    const captureBody = document.getElementById('captureBody');
+    const captureIcon = document.getElementById('captureIcon');
+    const toggleMulti = document.getElementById('toggleMulti');
+    const multiUrlContainer = document.getElementById('multiUrlContainer');
+    
+    let captureStats = { total: 0, finished: 0 };
+    const queueList = document.getElementById('queueList');
+    const queueContainer = document.getElementById('queueContainer');
+    const queueSummaryText = document.getElementById('queueSummaryText');
+    const queueProgressBar = document.getElementById('queueProgressBar');
+
+    captureToggle.addEventListener('click', () => {
+        captureBody.classList.toggle('hidden');
+        captureIcon.className = captureBody.classList.contains('hidden') ? 'fas fa-chevron-down' : 'fas fa-chevron-up';
+    });
+
+    toggleMulti.addEventListener('click', (e) => {
+        e.preventDefault();
+        multiUrlContainer.classList.toggle('hidden');
+    });
+
+    function updateQueueSummary() {
+        if (captureStats.total === 0) {
+            queueContainer.classList.add('hidden');
+            return;
+        }
+        queueContainer.classList.remove('hidden');
+        queueSummaryText.innerText = `${captureStats.finished} of ${captureStats.total} processed`;
+        const pct = Math.round((captureStats.finished / captureStats.total) * 100);
+        queueProgressBar.style.width = pct + '%';
+    }
+
+    function createQueueRow(url) {
+        const row = document.createElement('div');
+        row.className = 'queue-item';
+        
+        try {
+            const urlObj = new URL(url);
+            const shortUrl = urlObj.hostname + urlObj.pathname.substring(0, 20) + (urlObj.pathname.length > 20 ? '...' : '');
+            row.innerHTML = `
+                <div class="queue-item-url" title="${url}">${shortUrl}</div>
+                <div class="queue-item-status"><i class="fas fa-spinner fa-spin"></i> Queued</div>
+                <div class="queue-item-actions"></div>
+            `;
+        } catch {
+            row.innerHTML = `
+                <div class="queue-item-url" title="${url}">${url.substring(0, 30)}</div>
+                <div class="queue-item-status"><i class="fas fa-spinner fa-spin"></i> Queued</div>
+                <div class="queue-item-actions"></div>
+            `;
+        }
+        queueList.appendChild(row);
+        return row;
+    }
+
+    async function processCaptureUrl(url, row) {
+        const statusDiv = row.querySelector('.queue-item-status');
+        const actionsDiv = row.querySelector('.queue-item-actions');
+
+        try {
+            const res = await fetch('/api/jobs/capture-url', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ url: url })
+            });
+
+            if (!res.ok) {
+                const err = await res.json();
+                throw new Error(err.detail || 'Failed to submit URL');
+            }
+
+            const data = await res.json();
+            
+            if (data.status === 'duplicate') {
+                statusDiv.innerHTML = `<span style="color: var(--warning);"><i class="fas fa-exclamation-triangle"></i> Already Captured</span>`;
+                captureStats.finished++;
+                updateQueueSummary();
+                addDismissBtn(row, actionsDiv);
+                return;
+            }
+
+            const taskId = data.task_id;
+            
+            // Poll for status
+            const pollTask = async () => {
+                try {
+                    const statusRes = await fetch(`/api/jobs/capture-status/${taskId}`);
+                    if (!statusRes.ok) {
+                        setTimeout(pollTask, 1500);
+                        return;
+                    }
+                    
+                    const statusData = await statusRes.json();
+                    
+                    if (statusData.status === 'queued') {
+                        statusDiv.innerHTML = `<i class="fas fa-spinner fa-spin"></i> Queued`;
+                        setTimeout(pollTask, 1500);
+                    } else if (statusData.status === 'fetching') {
+                        statusDiv.innerHTML = `<i class="fas fa-spinner fa-spin" style="color: var(--primary);"></i> Fetching page...`;
+                        setTimeout(pollTask, 1500);
+                    } else if (statusData.status === 'extracting') {
+                        statusDiv.innerHTML = `<i class="fas fa-spinner fa-spin" style="color: #a855f7;"></i> Reading job details...`;
+                        setTimeout(pollTask, 1500);
+                    } else if (statusData.status === 'saving') {
+                        statusDiv.innerHTML = `<i class="fas fa-spinner fa-spin" style="color: #3b82f6;"></i> Saving...`;
+                        setTimeout(pollTask, 1500);
+                    } else if (statusData.status === 'completed') {
+                        statusDiv.innerHTML = `<span style="color: var(--success);"><i class="fas fa-check-circle"></i> Captured: ${statusData.title} @ ${statusData.company}</span>`;
+                        captureStats.finished++;
+                        updateQueueSummary();
+                        addDismissBtn(row, actionsDiv);
+                        loadJobs(); // Refresh job table
+                    } else if (statusData.status === 'failed') {
+                        statusDiv.innerHTML = `<span style="color: var(--danger); font-size: 0.85rem; display: inline-block; text-align: left; line-height: 1.2;"><i class="fas fa-times-circle"></i> Failed: ${statusData.error_message}</span>`;
+                        captureStats.finished++;
+                        updateQueueSummary();
+                        addRetryBtn(row, actionsDiv, url);
+                        addDismissBtn(row, actionsDiv);
+                    }
+                } catch (e) {
+                    console.error("Polling error", e);
+                    setTimeout(pollTask, 1500);
+                }
+            };
+            setTimeout(pollTask, 1500);
+            
+        } catch (e) {
+            statusDiv.innerHTML = `<span style="color: var(--danger); font-size: 0.85rem; display: inline-block; text-align: left; line-height: 1.2;"><i class="fas fa-times-circle"></i> Failed: ${e.message}</span>`;
+            captureStats.finished++;
+            updateQueueSummary();
+            addRetryBtn(row, actionsDiv, url);
+            addDismissBtn(row, actionsDiv);
+        }
+    }
+
+    function addDismissBtn(row, actionsDiv) {
+        setTimeout(() => {
+            const btn = document.createElement('button');
+            btn.className = 'btn';
+            btn.style.padding = '4px 8px';
+            btn.innerHTML = '<i class="fas fa-times"></i>';
+            btn.onclick = () => {
+                row.remove();
+                if (queueList.children.length === 0) {
+                    captureStats = { total: 0, finished: 0 };
+                    updateQueueSummary();
+                }
+            };
+            actionsDiv.appendChild(btn);
+        }, 3000); // Wait 3 seconds before allowing dismiss so user can read status
+    }
+    
+    function addRetryBtn(row, actionsDiv, url) {
+        const btn = document.createElement('button');
+        btn.className = 'btn btn-outline';
+        btn.style.padding = '4px 8px';
+        btn.innerText = 'Retry';
+        btn.onclick = () => {
+            actionsDiv.innerHTML = '';
+            captureStats.finished--;
+            updateQueueSummary();
+            processCaptureUrl(url, row);
+        };
+        actionsDiv.appendChild(btn);
+    }
+
+    document.getElementById('singleUrlBtn').addEventListener('click', () => {
+        const input = document.getElementById('singleUrlInput');
+        const url = input.value.trim();
+        if (!url) return;
+        
+        input.value = '';
+        captureStats.total++;
+        updateQueueSummary();
+        const row = createQueueRow(url);
+        processCaptureUrl(url, row);
+    });
+    
+    document.getElementById('singleUrlInput').addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') document.getElementById('singleUrlBtn').click();
+    });
+
+    document.getElementById('multiUrlBtn').addEventListener('click', () => {
+        const input = document.getElementById('multiUrlInput');
+        const urls = input.value.split('\n').map(u => u.trim()).filter(u => u.startsWith('http'));
+        if (urls.length === 0) return;
+        
+        if (urls.length > 25) {
+            alert('Please paste a maximum of 25 URLs at once.');
+            return;
+        }
+        
+        input.value = '';
+        multiUrlContainer.classList.add('hidden');
+        
+        urls.forEach(url => {
+            captureStats.total++;
+            updateQueueSummary();
+            const row = createQueueRow(url);
+            processCaptureUrl(url, row);
+        });
+    });
+
+</script>
+{% endblock %}

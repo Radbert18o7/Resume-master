@@ -1,0 +1,68 @@
+{% extends "base.html" %}
+{% block title %}Skill Gap Analytics - Resume Master{% endblock %}
+{% block extra_head %}
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<style>
+    .stats-card { background: var(--glass-bg); border: 1px solid var(--glass-border); padding: 20px; border-radius: var(--radius); text-align: center; margin-bottom: 20px; }
+    .stats-card h3 { margin: 0 0 10px; color: var(--text-muted); }
+    .stats-card .val { font-size: 32px; font-weight: bold; color: var(--primary); }
+</style>
+{% endblock %}
+
+{% block content %}
+<h2>Skill Gap Analytics</h2>
+<p>Understand which keywords are frequently missing from your tailored resumes across all tracked applications.</p>
+
+<div style="display: flex; gap: 20px;">
+    <div class="stats-card" style="flex: 1;">
+        <h3>Average Match Score</h3>
+        <div class="val" id="avgScore">--%</div>
+    </div>
+    <div class="stats-card" style="flex: 1;">
+        <h3>Total Resumes Tailored</h3>
+        <div class="val" id="totalTailored">--</div>
+    </div>
+</div>
+
+<div style="background: var(--glass-bg); padding: 20px; border: 1px solid var(--glass-border); border-radius: var(--radius);">
+    <h3>Top 10 Missing Skills</h3>
+    <canvas id="gapsChart" width="400" height="200"></canvas>
+</div>
+
+<script>
+    fetch('/api/analytics/gaps')
+        .then(res => res.json())
+        .then(data => {
+            if (data.status === 'success') {
+                document.getElementById('avgScore').innerText = data.average_score + '%';
+                document.getElementById('totalTailored').innerText = data.total_tailored;
+
+                const ctx = document.getElementById('gapsChart').getContext('2d');
+                const labels = data.top_gaps.map(item => item[0]);
+                const values = data.top_gaps.map(item => item[1]);
+
+                new Chart(ctx, {
+                    type: 'bar',
+                    data: {
+                        labels: labels,
+                        datasets: [{
+                            label: 'Frequency of Missing Keyword',
+                            data: values,
+                            backgroundColor: 'rgba(220, 53, 69, 0.7)',
+                            borderColor: 'rgba(220, 53, 69, 1)',
+                            borderWidth: 1
+                        }]
+                    },
+                    options: {
+                        scales: {
+                            y: {
+                                beginAtZero: true,
+                                ticks: { stepSize: 1 }
+                            }
+                        }
+                    }
+                });
+            }
+        });
+</script>
+{% endblock %}

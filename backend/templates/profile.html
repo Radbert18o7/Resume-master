@@ -1,0 +1,312 @@
+{% extends "base.html" %}
+{% block title %}Master Profile - Resume Master{% endblock %}
+{% block content %}
+<h2>Master Profile</h2>
+
+<div id="statsBox" style="background: rgba(15, 23, 42, 0.4); padding: 20px; border-radius: 8px; border: 1px solid var(--glass-border); margin-bottom: 30px; display: none;">
+    <h3 style="margin-top: 0;">Account Overview</h3>
+    <div style="display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 20px;">
+        <div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Email</div>
+            <div style="font-weight: bold; font-size: 1.1rem;" id="statEmail">...</div>
+        </div>
+        <div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Daily Tailor Limit</div>
+            <div style="font-weight: bold; font-size: 1.1rem;"><span id="statDailyUsed">0</span> / <span id="statDailyLimit">0</span></div>
+            <div style="width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 5px;">
+                <div id="statDailyBar" style="height: 100%; width: 0%; background: #3b82f6; border-radius: 3px;"></div>
+            </div>
+        </div>
+        <div>
+            <div style="font-size: 0.8rem; color: var(--text-muted); text-transform: uppercase;">Daily Interview Limit</div>
+            <div style="font-weight: bold; font-size: 1.1rem;"><span id="statIpUsed">0</span> / <span id="statIpLimit">0</span></div>
+            <div style="width: 100%; height: 6px; background: rgba(255,255,255,0.1); border-radius: 3px; margin-top: 5px;">
+                <div id="statIpBar" style="height: 100%; width: 0%; background: #10b981; border-radius: 3px;"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div style="margin-bottom: 20px; display: flex; gap: 10px; align-items: center;">
+    <label style="font-weight: bold;">Select Profile:</label>
+    <select id="profileSelect" style="width: 200px; padding: 8px 12px; margin: 0;"></select>
+    <button id="newProfileBtn" class="btn btn-secondary">New Profile</button>
+</div>
+
+<div class="alert alert-info" id="uploadAlert">
+    Upload your Master CV (PDF or DOCX) to automatically extract and parse your profile. 
+    You can then edit the details before saving.
+</div>
+
+<div id="uploadSection" style="margin-bottom: 30px; padding: 20px; border: 1px dashed #ccc; border-radius: 8px;">
+    <input type="file" id="cvFile" accept=".pdf,.docx">
+    <button id="uploadBtn" class="btn">Extract Profile via AI</button>
+    <div id="uploadStatus" style="margin-top: 10px; font-weight: bold;"></div>
+</div>
+
+<div id="editorSection" style="display: none;">
+    <h3>Edit Profile JSON (<span id="currentProfileNameDisplay">default</span>)</h3>
+    <p>Please review and correct any extraction errors before saving.</p>
+    <textarea id="profileJson" rows="25" style="font-family: monospace;"></textarea>
+    <br>
+    <button id="saveBtn" class="btn btn-success">Save Master Profile</button>
+    <div id="saveStatus" style="margin-top: 10px; font-weight: bold;"></div>
+</div>
+
+<script>
+    let profilesData = {};
+    let currentProfile = 'default';
+
+    async function loadStats() {
+        try {
+            const res = await fetch('/api/profile/me');
+            if (res.ok) {
+                const data = await res.json();
+                const p = data.profile;
+                document.getElementById('statEmail').innerText = p.email;
+                document.getElementById('statDailyUsed').innerText = p.used_daily_tailor;
+                document.getElementById('statDailyLimit').innerText = p.daily_tailor_limit;
+                
+                const dPct = p.daily_tailor_limit > 0 ? Math.min(100, (p.used_daily_tailor / p.daily_tailor_limit) * 100) : 100;
+                document.getElementById('statDailyBar').style.width = dPct + '%';
+                if (dPct >= 100) document.getElementById('statDailyBar').style.background = '#ef4444'; // red if full
+                
+                // Interview limits (may be undefined if column missing initially, but let's handle it gracefully)
+                const ipLimit = p.daily_interview_limit !== undefined ? p.daily_interview_limit : 3;
+                document.getElementById('statIpUsed').innerText = p.used_daily_interview;
+                document.getElementById('statIpLimit').innerText = ipLimit;
+                
+                const ipPct = ipLimit > 0 ? Math.min(100, (p.used_daily_interview / ipLimit) * 100) : 100;
+                document.getElementById('statIpBar').style.width = ipPct + '%';
+                if (ipPct >= 100) document.getElementById('statIpBar').style.background = '#ef4444';
+                
+                document.getElementById('statsBox').style.display = 'block';
+            }
+        } catch(e) {
+            console.error("Failed to load stats", e);
+        }
+    }
+
+    async function loadProfiles() {
+        const res = await fetch('/api/profile/data');
+        const data = await res.json();
+        if (data.status === 'success' && data.profiles) {
+            profilesData = data.profiles;
+            if (Object.keys(profilesData).length === 0) {
+                profilesData['default'] = {};
+            }
+        } else {
+            profilesData['default'] = {};
+        }
+        
+        if (!profilesData[currentProfile]) {
+            currentProfile = Object.keys(profilesData)[0] || 'default';
+        }
+        
+        updateSelect();
+        renderEditor();
+    }
+
+    function updateSelect() {
+        const sel = document.getElementById('profileSelect');
+        sel.innerHTML = '';
+        Object.keys(profilesData).forEach(p => {
+            const opt = document.createElement('option');
+            opt.value = p;
+            opt.innerText = p;
+            if (p === currentProfile) opt.selected = true;
+            sel.appendChild(opt);
+        });
+    }
+
+    function renderEditor() {
+        document.getElementById('currentProfileNameDisplay').innerText = currentProfile;
+        const pdata = profilesData[currentProfile];
+        if (pdata && Object.keys(pdata).length > 0) {
+            document.getElementById('profileJson').value = JSON.stringify(pdata, null, 2);
+            document.getElementById('editorSection').style.display = 'block';
+        } else {
+            document.getElementById('profileJson').value = "{\n  \n}";
+            document.getElementById('editorSection').style.display = 'block';
+        }
+    }
+
+    document.getElementById('profileSelect').addEventListener('change', (e) => {
+        currentProfile = e.target.value;
+        renderEditor();
+    });
+
+    document.getElementById('newProfileBtn').addEventListener('click', () => {
+        const name = prompt("Enter new profile name (e.g., PO_track, Backend_track):");
+        if (name && name.trim()) {
+            const safeName = name.trim();
+            profilesData[safeName] = {};
+            currentProfile = safeName;
+            updateSelect();
+            renderEditor();
+        }
+    });
+
+    loadStats();
+    loadProfiles();
+
+    document.getElementById('uploadBtn').addEventListener('click', async () => {
+        const fileInput = document.getElementById('cvFile');
+        if (!fileInput.files.length) {
+            alert('Please select a file first.');
+            return;
+        }
+
+        const formData = new FormData();
+        formData.append('file', fileInput.files[0]);
+
+        const statusDiv = document.getElementById('uploadStatus');
+        statusDiv.style.display = 'block';
+        statusDiv.innerText = 'Extracting and parsing with NVIDIA AI models... This may take a minute.';
+        statusDiv.className = 'status-message alert alert-info mt-3';
+
+        try {
+            const response = await fetch('/api/profile/upload', {
+                method: 'POST',
+                body: formData
+            });
+
+            if (response.ok) {
+                const data = await response.json();
+                // Data comes back wrapped? No, data.data is the parsed profile.
+                let parsedProfile = data;
+                if (data.data) {
+                    parsedProfile = data.data;
+                }
+                document.getElementById('profileJson').value = JSON.stringify(parsedProfile, null, 2);
+                document.getElementById('editorSection').style.display = 'block';
+                statusDiv.innerText = 'Extraction complete! Please review below.';
+                statusDiv.style.color = 'green';
+            } else {
+                const err = await response.text();
+                statusDiv.innerText = 'Error: ' + err;
+                statusDiv.style.color = 'red';
+            }
+        } catch (e) {
+            statusDiv.innerText = 'Error: ' + e.message;
+            statusDiv.style.color = 'red';
+        }
+    });
+
+    document.getElementById('saveBtn').addEventListener('click', async () => {
+        const jsonText = document.getElementById('profileJson').value;
+        const statusDiv = document.getElementById('saveStatus');
+        let parsedData;
+        try {
+            parsedData = JSON.parse(jsonText);
+        } catch (e) {
+            statusDiv.innerText = 'Invalid JSON! Please fix errors before saving.';
+            statusDiv.style.color = 'red';
+            return;
+        }
+
+        statusDiv.innerText = 'Saving...';
+        
+        try {
+            const response = await fetch('/api/profile', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({
+                    profile_name: currentProfile,
+                    profile_data: parsedData
+                })
+            });
+
+            if (response.ok) {
+                statusDiv.innerText = 'Profile saved successfully!';
+                statusDiv.style.color = 'green';
+                profilesData[currentProfile] = parsedData;
+            } else {
+                const err = await response.text();
+                statusDiv.innerText = 'Error: ' + err;
+                statusDiv.style.color = 'red';
+            }
+        } catch (e) {
+            statusDiv.innerText = 'Error: ' + e.message;
+            statusDiv.style.color = 'red';
+        }
+    });
+
+    async function changePassword(e) {
+        e.preventDefault();
+        const currentPwd = document.getElementById('currentPasswordInput').value;
+        const newPwd = document.getElementById('newPasswordInput').value;
+        const confirmPwd = document.getElementById('confirmPasswordInput').value;
+        
+        const msgDiv = document.getElementById('pwdMsg');
+        const btn = document.getElementById('pwdBtn');
+        
+        if (newPwd !== confirmPwd) {
+            msgDiv.className = 'alert alert-error mt-2';
+            msgDiv.innerText = 'New passwords do not match!';
+            msgDiv.style.display = 'block';
+            return;
+        }
+        
+        btn.disabled = true;
+        btn.innerText = 'Updating...';
+        msgDiv.style.display = 'none';
+        
+        try {
+            const res = await fetch('/api/auth/password', {
+                method: 'PATCH',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({
+                    current_password: currentPwd,
+                    new_password: newPwd,
+                    confirm_password: confirmPwd
+                })
+            });
+            const data = await res.json();
+            
+            if (res.ok) {
+                msgDiv.className = 'alert alert-success mt-2';
+                msgDiv.innerText = 'Password updated successfully!';
+                document.getElementById('currentPasswordInput').value = '';
+                document.getElementById('newPasswordInput').value = '';
+                document.getElementById('confirmPasswordInput').value = '';
+            } else {
+                msgDiv.className = 'alert alert-error mt-2';
+                msgDiv.innerText = data.detail || 'Failed to update password';
+            }
+        } catch (err) {
+            msgDiv.className = 'alert alert-error mt-2';
+            msgDiv.innerText = 'Network error occurred';
+        } finally {
+            msgDiv.style.display = 'block';
+            btn.disabled = false;
+            btn.innerText = 'Update Password';
+            setTimeout(() => { msgDiv.style.display = 'none'; }, 5000);
+        }
+    }
+</script>
+
+<hr style="margin: 40px 0; border-color: var(--glass-border);">
+
+<h2>Account Settings</h2>
+<div style="background: rgba(15, 23, 42, 0.4); padding: 20px; border-radius: 8px; border: 1px solid var(--glass-border); max-width: 500px;">
+    <h3 style="margin-top: 0;">Change Password</h3>
+    <form onsubmit="changePassword(event)">
+        <div style="margin-bottom: 15px;">
+            <label style="display: block; margin-bottom: 5px; color: var(--text-muted);">Current Password</label>
+            <input type="password" id="currentPasswordInput" required style="width: 100%;">
+        </div>
+        <div style="margin-bottom: 15px;">
+            <label style="display: block; margin-bottom: 5px; color: var(--text-muted);">New Password</label>
+            <input type="password" id="newPasswordInput" required minlength="6" style="width: 100%;">
+        </div>
+        <div style="margin-bottom: 20px;">
+            <label style="display: block; margin-bottom: 5px; color: var(--text-muted);">Confirm New Password</label>
+            <input type="password" id="confirmPasswordInput" required minlength="6" style="width: 100%;">
+        </div>
+        <button type="submit" id="pwdBtn" class="btn btn-primary">Update Password</button>
+        <div id="pwdMsg" style="display: none;"></div>
+    </form>
+</div>
+
+{% endblock %}

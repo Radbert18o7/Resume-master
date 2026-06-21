@@ -1,0 +1,142 @@
+{% extends "base.html" %}
+{% block title %}Login - Resume Master{% endblock %}
+
+{% block extra_head %}
+<style>
+    .login-wrapper {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        min-height: calc(100vh - 150px);
+    }
+    
+    .login-card {
+        width: 100%;
+        max-width: 420px;
+        background: rgba(15, 23, 42, 0.6);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        border-radius: 20px;
+        padding: 3rem 2.5rem;
+        box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5), inset 0 0 0 1px rgba(255, 255, 255, 0.05);
+        backdrop-filter: blur(20px);
+        -webkit-backdrop-filter: blur(20px);
+        position: relative;
+        overflow: hidden;
+    }
+
+    /* Animated glow behind the card */
+    .login-card::before {
+        content: '';
+        position: absolute;
+        top: -50%; left: -50%; right: -50%; bottom: -50%;
+        background: radial-gradient(circle at center, rgba(59, 130, 246, 0.15) 0%, transparent 50%);
+        z-index: -1;
+        animation: rotateGlow 15s linear infinite;
+    }
+
+    @keyframes rotateGlow {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+    }
+
+    .login-title {
+        margin-top: 0;
+        margin-bottom: 0.5rem;
+        text-align: center;
+        font-size: 1.75rem;
+        font-weight: 700;
+        background: linear-gradient(to right, #ffffff, #94a3b8);
+        -webkit-background-clip: text;
+        -webkit-text-fill-color: transparent;
+    }
+    
+    .login-subtitle {
+        text-align: center;
+        color: var(--text-muted);
+        margin-bottom: 2rem;
+        font-size: 0.95rem;
+    }
+    
+    .form-group {
+        margin-bottom: 1.5rem;
+    }
+    
+    .form-label {
+        display: block;
+        margin-bottom: 0.5rem;
+        color: #cbd5e1;
+        font-size: 0.9rem;
+        font-weight: 500;
+    }
+
+    .login-btn {
+        width: 100%;
+        justify-content: center;
+        padding: 0.875rem;
+        font-size: 1rem;
+        margin-top: 1rem;
+        background: linear-gradient(135deg, #3b82f6, #2563eb);
+    }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="login-wrapper">
+    <div class="login-card">
+        <h2 class="login-title">Welcome Back</h2>
+        <div class="login-subtitle">Sign in to your Resume Master admin account</div>
+        
+        <div id="loginError" style="display: none; padding: 1rem; background: rgba(239, 68, 68, 0.1); color: #f87171; border: 1px solid rgba(239, 68, 68, 0.2); border-radius: 8px; margin-bottom: 1.5rem; font-size: 0.9rem;">
+        </div>
+
+        <form id="loginForm" onsubmit="handleLogin(event)">
+            <div class="form-group">
+                <label for="email" class="form-label">Email</label>
+                <input type="email" id="email" required placeholder="admin@example.com">
+            </div>
+            <div class="form-group">
+                <label for="password" class="form-label">Password</label>
+                <input type="password" id="password" required placeholder="••••••••">
+            </div>
+            <button type="submit" class="btn login-btn" id="loginBtn">
+                Sign In
+            </button>
+        </form>
+    </div>
+</div>
+
+<script>
+async function handleLogin(e) {
+    e.preventDefault();
+    const btn = document.getElementById('loginBtn');
+    const err = document.getElementById('loginError');
+    const email = document.getElementById('email').value;
+    const password = document.getElementById('password').value;
+    
+    btn.innerHTML = '<span class="loading-spinner" style="display:inline-block; margin-right:8px;"></span> Authenticating...';
+    btn.disabled = true;
+    err.style.display = 'none';
+    
+    try {
+        const response = await fetch('/api/auth/login', {
+            method: 'POST',
+            headers: {'Content-Type': 'application/json'},
+            body: JSON.stringify({email, password})
+        });
+        
+        const data = await response.json();
+        
+        if (!response.ok) {
+            throw new Error(data.detail || 'Login failed');
+        }
+        
+        window.location.href = data.redirect || '/';
+    } catch (error) {
+        err.textContent = error.message;
+        err.style.display = 'block';
+        btn.innerHTML = 'Sign In';
+        btn.disabled = false;
+    }
+}
+</script>
+{% endblock %}

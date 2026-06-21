@@ -1,0 +1,27 @@
+services:
+  - type: web
+    name: resume-master-api
+    env: python
+    region: ohio
+    rootDir: backend
+    buildCommand: "./render-build.sh"
+    startCommand: "uvicorn main:app --host 0.0.0.0 --port $PORT"
+    envVars:
+      - key: SUPABASE_URL
+        sync: false
+      - key: SUPABASE_ANON_KEY
+        sync: false
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false
+      - key: NV_MISTRAL_KEY
+        sync: false
+      - key: NV_QWEN_KEY
+        sync: false
+      - key: GOOGLE_API_KEY
+        sync: false
+      - key: GEMINI_MODEL
+        value: gemma-4-31b-it
+      - key: GEMINI_API_BASE
+        value: https://generativelanguage.googleapis.com/v1beta
+      - key: PYTHON_VERSION
+        value: 3.10.12

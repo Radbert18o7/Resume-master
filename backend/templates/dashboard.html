@@ -1,0 +1,84 @@
+{% extends "base.html" %}
+{% block title %}Dashboard - Resume Master{% endblock %}
+{% block content %}
+<div style="text-align: center; padding: 40px 20px;">
+    <h1>Welcome to Resume Master</h1>
+    <p style="font-size: 18px; color: #666; max-width: 600px; margin: 0 auto 30px;">
+        An AI-powered local system to capture job postings and tailor your master resume to beat the ATS.
+    </p>
+
+    <div style="display: flex; justify-content: center; gap: 20px; flex-wrap: wrap;">
+        <div style="width: 300px; padding: 20px; border: 1px solid var(--glass-border); border-radius: var(--radius); background: rgba(15, 23, 42, 0.4);">
+            <h3 style="color: var(--text-color);">1. Create Master Profile</h3>
+            <p style="font-size: 14px; color: var(--text-muted);">Upload your current PDF or DOCX resume, and our AI will extract it into a structured format.</p>
+            <a href="/profile" class="btn" style="display: inline-block; text-decoration: none;">Go to Profile</a>
+        </div>
+        
+        <div style="width: 300px; padding: 20px; border: 1px solid var(--glass-border); border-radius: var(--radius); background: rgba(15, 23, 42, 0.4);">
+            <h3 style="color: var(--text-color);">2. Capture Jobs</h3>
+            <p style="font-size: 14px; color: var(--text-muted);">Use the Chrome Extension on LinkedIn, Indeed, or any career site to save job descriptions.</p>
+            <p style="font-size: 12px; color: var(--text-muted); opacity: 0.8;">(Load the extension from the /extension folder)</p>
+            <div style="margin-top: 15px; text-align: center;">
+                <a href="/api/download_extension" target="_blank" download class="btn" style="display: inline-block; text-decoration: none;">📥 Download Extension (.zip)</a>
+            </div>
+        </div>
+        
+        <div style="width: 300px; padding: 20px; border: 1px solid var(--glass-border); border-radius: var(--radius); background: rgba(15, 23, 42, 0.4);">
+            <h3 style="color: var(--text-color);">3. Tailor Resume</h3>
+            <p style="font-size: 14px; color: var(--text-muted);">Select saved jobs and generate perfectly tailored DOCX and PDF resumes locally.</p>
+            <a href="/jobs" class="btn" style="display: inline-block; text-decoration: none;">Go to Jobs</a>
+        </div>
+    </div>
+
+    <!-- Recent Jobs Section -->
+    <div style="max-width: 940px; margin: 40px auto 0; text-align: left;">
+        <div style="display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #007bff; padding-bottom: 10px; margin-bottom: 20px;">
+            <h2 style="margin: 0; color: #2c3e50;">Recently Captured Jobs</h2>
+            <a href="/jobs" style="color: #007bff; text-decoration: none; font-weight: bold;">View All &rarr;</a>
+        </div>
+        <div id="recentJobsContainer" style="display: flex; flex-direction: column; gap: 15px;">
+            <p style="color: #666; text-align: center; padding: 20px;">Loading recent jobs...</p>
+        </div>
+    </div>
+</div>
+
+<script>
+document.addEventListener("DOMContentLoaded", () => {
+    fetch('/api/jobs')
+        .then(res => res.json())
+        .then(jobs => {
+            const container = document.getElementById('recentJobsContainer');
+            if (!jobs || jobs.length === 0) {
+                container.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 20px; background: var(--glass-bg); border: 1px dashed var(--glass-border); border-radius: var(--radius);">No jobs captured yet. Use the Chrome extension to save some!</p>';
+                return;
+            }
+
+            // Sort jobs by date descending (assuming captured_at is ISO string) and take top 5
+            const recentJobs = jobs.sort((a, b) => new Date(b.captured_at || 0) - new Date(a.captured_at || 0)).slice(0, 5);
+            
+            container.innerHTML = '';
+            recentJobs.forEach(job => {
+                const date = job.captured_at ? new Date(job.captured_at).toLocaleDateString() : 'Unknown Date';
+                container.innerHTML += `
+                    <div style="background: var(--glass-bg); border: 1px solid var(--glass-border); border-radius: var(--radius); padding: 15px 20px; display: flex; justify-content: space-between; align-items: center; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.1); margin-bottom: 10px;">
+                        <div>
+                            <h4 style="margin: 0 0 5px 0; color: var(--primary); font-size: 16px;">${job.title}</h4>
+                            <div style="font-size: 14px; color: var(--text-muted);">
+                                <strong>${job.company}</strong> ${job.location ? ' - ' + job.location : ''}
+                            </div>
+                        </div>
+                        <div style="text-align: right;">
+                            <div style="font-size: 12px; color: var(--text-muted); margin-bottom: 5px;">Captured: ${date}</div>
+                            <span style="background: rgba(59, 130, 246, 0.1); color: #60a5fa; font-size: 12px; padding: 3px 8px; border-radius: 12px; font-weight: bold; text-transform: uppercase;">${job.status || 'new'}</span>
+                        </div>
+                    </div>
+                `;
+            });
+        })
+        .catch(err => {
+            document.getElementById('recentJobsContainer').innerHTML = '<p style="color: red; text-align: center;">Failed to load recent jobs.</p>';
+            console.error(err);
+        });
+});
+</script>
+{% endblock %}

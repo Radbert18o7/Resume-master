@@ -1,0 +1,13 @@
+fastapi
+uvicorn
+python-docx
+pdfplumber
+docx2pdf
+filelock
+jinja2
+python-multipart
+requests
+pydantic
+beautifulsoup4
+lxml
+playwright
