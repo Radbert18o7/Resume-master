@@ -1,12 +1,9 @@
 services:
   - type: web
     name: resume-master-api
-    env: python
+    env: docker
     plan: free
     region: ohio
-    rootDir: backend
-    buildCommand: "./render-build.sh"
-    startCommand: "uvicorn main:app --host 0.0.0.0 --port $PORT"
     envVars:
       - key: SUPABASE_URL
         sync: false
