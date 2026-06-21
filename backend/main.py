@@ -215,21 +215,48 @@ def health_check():
     return {"status": "ok", "nvidia": nvidia_status, "csv": csv_status}
 
 @app.post("/api/jobs")
-def create_job(job: Job, user: dict = Depends(auth_deps.get_active_user)):
+def create_job(job_in: dict, user: dict = Depends(auth_deps.get_active_user)):
     try:
+        import hashlib
+        from datetime import datetime
+        
+        job_url = job_in.get("url", "")
+        job_id = job_in.get("job_id")
+        if not job_id and job_url:
+            job_id = hashlib.sha256(job_url.encode("utf-8")).hexdigest()
+        elif not job_id:
+            import uuid
+            job_id = str(uuid.uuid4())
+            
+        title = job_in.get("title", "")
+        company = job_in.get("company", "")
+            
         # Prevent duplication by checking exactly same job_id (URL hash)
-        existing_by_id = supabase_store.get_job_by_id(user["id"], job.job_id)
+        existing_by_id = supabase_store.get_job_by_id(user["id"], job_id)
         if existing_by_id:
             raise HTTPException(status_code=409, detail="You have already captured this exact job posting!")
             
         # Also check by title and company to catch different URLs for the same job
-        existing_duplicate = supabase_store.get_job_by_title_and_company(user["id"], job.title, job.company)
+        existing_duplicate = supabase_store.get_job_by_title_and_company(user["id"], title, company)
         if existing_duplicate:
-            raise HTTPException(status_code=409, detail=f"You already captured a job for '{job.title}' at {job.company}.")
+            raise HTTPException(status_code=409, detail=f"You already captured a job for '{title}' at {company}.")
 
+        # Auto-fill missing required fields
+        job_in["job_id"] = job_id
+        job_in["url"] = job_url
+        if "source_site" not in job_in:
+            job_in["source_site"] = job_in.get("source", "Unknown")
+        if "captured_at" not in job_in:
+            job_in["captured_at"] = datetime.utcnow().isoformat() + "Z"
+            
+        from models import Job
+        job = Job(**job_in)
+        
         supabase_store.save_job(user["id"], job)
         fire_webhook("job_captured", {"job_id": job.job_id, "title": job.title, "company": job.company})
         return {"message": "Job saved successfully"}
+    except HTTPException:
+        raise
     except Exception as e:
         logger.exception("Error in /api/jobs:")
         raise HTTPException(status_code=500, detail="An internal server error occurred.")
