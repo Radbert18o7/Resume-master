@@ -159,6 +159,26 @@
             color: #fca5a5;
             text-shadow: 0 0 12px rgba(239, 68, 68, 0.3);
         }
+
+        footer {
+            text-align: center;
+            padding: 2rem;
+            color: var(--text-muted);
+            font-size: 0.85rem;
+            border-top: 1px solid var(--glass-border);
+            margin-top: 4rem;
+        }
+
+        footer a {
+            color: var(--primary);
+            text-decoration: none;
+            transition: color 0.2s;
+        }
+
+        footer a:hover {
+            color: var(--primary-hover);
+            text-decoration: underline;
+        }
     </style>
     {% block extra_head %}{% endblock %}
 </head>
@@ -183,6 +203,10 @@
     <div class="container">
         {% block content %}{% endblock %}
     </div>
+
+    <footer>
+        &copy; 2026 copyright Radbert, Inc. Developed by Raul - portfolio URL - <a href="https://radbert18o7.github.io/portfolio/" target="_blank">https://radbert18o7.github.io/portfolio/</a>
+    </footer>
 
     <script>
         async function handleLogout() {

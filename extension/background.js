@@ -16,14 +16,21 @@ async function getBackendUrl() {
 }
 
 async function getToken() {
+  const backendUrl = await getBackendUrl();
   return new Promise((resolve) => {
-    // Check both common local domains
-    chrome.cookies.get({ url: 'http://localhost:8000', name: 'supabase_token' }, (cookie) => {
+    chrome.cookies.get({ url: backendUrl, name: 'supabase_token' }, (cookie) => {
       if (cookie && cookie.value) {
         resolve(cookie.value);
       } else {
-        chrome.cookies.get({ url: 'http://127.0.0.1:8000', name: 'supabase_token' }, (cookie2) => {
-          resolve(cookie2 ? cookie2.value : null);
+        // Fallbacks for local dev just in case
+        chrome.cookies.get({ url: 'http://localhost:8000', name: 'supabase_token' }, (cookie2) => {
+          if (cookie2 && cookie2.value) {
+            resolve(cookie2.value);
+          } else {
+            chrome.cookies.get({ url: 'http://127.0.0.1:8000', name: 'supabase_token' }, (cookie3) => {
+              resolve(cookie3 ? cookie3.value : null);
+            });
+          }
         });
       }
     });
