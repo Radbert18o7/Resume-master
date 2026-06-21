@@ -26,6 +26,9 @@ RUN pip install --no-cache-dir -r requirements.txt
 # Install Playwright browser binaries
 RUN playwright install chromium
 
+# Copy the extension code so it can be downloaded by users
+COPY extension/ /extension/
+
 # Copy the rest of the backend code
 COPY backend/ .
 
