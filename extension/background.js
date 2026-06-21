@@ -10,7 +10,9 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 async function getBackendUrl() {
   return new Promise((resolve) => {
     chrome.storage.local.get(['backendUrl'], (result) => {
-      resolve(result.backendUrl || 'http://localhost:8000');
+      let url = result.backendUrl || 'http://localhost:8000';
+      // Strip trailing slash to prevent double-slash 404s (e.g. //api/jobs)
+      resolve(url.replace(/\/$/, ''));
     });
   });
 }
